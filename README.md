@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/cover.png" alt="NetPulse — High-speed telemetry that never drops a signal" width="100%" />
+</p>
+
 # NetPulse — Reliable High-Throughput Event & Telemetry Ingestion
 
 > **The Problem It Solves:** When a company's servers hit a sudden traffic spike or outage, logs and performance metrics flood in all at once. Naive monitoring servers either swallow everything into RAM until they crash (losing data silently) or drop requests without warning. **NetPulse protects Site Reliability, Platform, and Backend teams from silent data loss during traffic spikes.**
