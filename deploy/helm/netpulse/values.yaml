@@ -1,0 +1,30 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/productiveanas/netpulse
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+service:
+  httpPort: 8080
+  grpcPort: 9090
+
+env:
+  workers: "8"
+  queueCapacity: "2048"
+  batchSize: "64"
+  flushIntervalMs: "100"
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70

@@ -1,0 +1,6 @@
+data/
+*.exe
+*.wal
+*.jsonl
+.env
+.env.*

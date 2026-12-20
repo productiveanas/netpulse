@@ -1,0 +1,49 @@
+name: NetPulse CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: netpulse
+          POSTGRES_PASSWORD: netpulse_ci_password
+          POSTGRES_DB: netpulse
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - name: Vet and run race-enabled tests
+        run: |
+          go vet ./...
+          go test -race -v ./...
+      - name: Build server and loadgen binaries
+        run: |
+          go build -o /tmp/netpulse-server ./cmd/server
+          go build -o /tmp/netpulse-loadgen ./cmd/loadgen
+      - name: Validate Docker image build
+        run: docker build -t netpulse:ci .

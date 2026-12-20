@@ -1,0 +1,6 @@
+apiVersion: v2
+name: netpulse
+description: High-throughput telemetry ingestion service with backpressure, Redis Streams, and PostgreSQL storage
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

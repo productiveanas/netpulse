@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package netpulse.v1;
+
+option go_package = "github.com/productiveanas/netpulse/internal/pb;pb";
+
+// TelemetryService accepts batches of structured operational events over HTTP/2 gRPC.
+// Note: The Go server registers a deterministic JSON codec under the gRPC transport
+// so clients can invoke this contract without requiring generated stubs or protoc.
+service TelemetryService {
+  rpc IngestBatch(IngestBatchRequest) returns (IngestBatchResponse);
+  rpc HealthCheck(HealthCheckRequest) returns (HealthCheckResponse);
+}
+
+message TelemetryEvent {
+  string id = 1;
+  string service = 2;
+  string host = 3;
+  string metric = 4;
+  double value = 5;
+  string severity = 6; // debug | info | warn | error | critical
+  string timestamp = 7; // RFC3339
+  map<string, string> tags = 8;
+}
+
+message IngestBatchRequest {
+  repeated TelemetryEvent events = 1;
+}
+
+message IngestBatchResponse {
+  int32 accepted = 1;
+  string batch_id = 2;
+  string status = 3;
+}
+
+message HealthCheckRequest {}
+
+message HealthCheckResponse {
+  string status = 1;
+  int32 queue_depth = 2;
+  int32 queue_capacity = 3;
+}
