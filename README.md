@@ -102,6 +102,117 @@ go run ./cmd/loadgen -grpc 127.0.0.1:9090 -workers 8 -batches 400 -batch-size 25
 
 ---
 
+## How to Use NetPulse (By Role)
+
+### 1. SRE & On-Call Operations Users
+Once NetPulse is running (`http://127.0.0.1:8080`), monitor service health and saturation in plain view without touching code:
+- **Live Status Overview:** Open `http://127.0.0.1:8080/` in your browser to see the active broker (`redis` or `wal`), store (`postgres` or `jsonl`), `queue_depth / queue_capacity`, and cumulative `accepted`, `flushed`, and `rejected` counts.
+- **Health vs. Readiness Probes:**
+  - `GET /healthz` returns `200 OK` while the process is alive.
+  - `GET /readyz` automatically flips to **`503 Service Unavailable`** once queue utilization reaches **≥ 98%**, telling load balancers to route new traffic to healthier replicas before requests start hitting `429`.
+- **Prometheus Dashboards & Alerts:** Point Prometheus (bundled at `http://127.0.0.1:9091` under Docker Compose) at `GET /metrics` and watch:
+  - `netpulse_events_ingested_total` — accepted event rate
+  - `netpulse_events_flushed_total` — durably persisted event rate
+  - `netpulse_events_rejected_total{reason="queue_full"}` — backpressure triggers (page if sustained)
+  - `netpulse_queue_depth` — real-time intake buffer pressure
+
+### 2. Developers / Integrators
+
+**Send a valid event batch (`POST /api/v1/events`):**
+Valid severities: `debug`, `info`, `warn`, `error`, `critical`. Max `500` events per batch and `2 MiB` body size.
+```bash
+curl -i -X POST http://127.0.0.1:8080/api/v1/events \
+  -H "Content-Type: application/json" \
+  -d '{
+    "events": [
+      {
+        "service": "checkout-api",
+        "host": "prod-eu-1",
+        "metric": "latency_ms",
+        "value": 42.8,
+        "severity": "info",
+        "tags": { "route": "/pay" }
+      },
+      {
+        "service": "checkout-api",
+        "host": "prod-eu-1",
+        "metric": "error_rate",
+        "value": 0.03,
+        "severity": "warn"
+      }
+    ]
+  }'
+```
+Expected response (`202 Accepted`):
+```json
+{ "accepted": 2, "batch_id": "...", "status": "queued" }
+```
+
+**Inspect recently flushed events (`GET /api/v1/events/recent`):**
+```bash
+curl -s "http://127.0.0.1:8080/api/v1/events/recent?limit=10"
+```
+
+**Verify strict rejection (`400 Bad Request`) on invalid severity or unknown fields:**
+```bash
+curl -i -X POST http://127.0.0.1:8080/api/v1/events \
+  -H "Content-Type: application/json" \
+  -d '{"events":[{"service":"api","host":"h1","metric":"cpu","value":0.5,"severity":"invalid"}]}'
+```
+
+**Observe intentional backpressure (`429 Too Many Requests` + `Retry-After: 1`):**
+Restart with a tiny queue (`QUEUE_CAPACITY=1 WORKERS=1 go run ./cmd/server`) and fire a burst with `k6 run -e BASE_URL=http://127.0.0.1:8080 -e BATCH_SIZE=25 loadtest/k6.js` — saturated callers immediately receive HTTP `429` with `Retry-After: 1` instead of crashing the server.
+
+**Send events over HTTP/2 gRPC (`:9090`):**
+Generate stubs from [`proto/telemetry.proto`](proto/telemetry.proto) or run the built-in Go load generator:
+```bash
+go run ./cmd/loadgen -grpc 127.0.0.1:9090 -workers 8 -batches 400 -batch-size 25
+```
+
+### 3. DevOps / Platform / Self-Hosters
+
+**Environment Variables (`internal/config/config.go`):**
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `HTTP_ADDR` | `:8080` | HTTP/JSON API & Prometheus `/metrics` listen address |
+| `GRPC_ADDR` | `:9090` | HTTP/2 gRPC `IngestBatch` listen address |
+| `WORKERS` | `4` | Concurrent background batch flush workers |
+| `QUEUE_CAPACITY` | `1024` | Bounded intake channel size before returning `429` |
+| `BATCH_SIZE` | `256` | Events accumulated per background flush batch |
+| `FLUSH_INTERVAL_MS` | `100` | Max wait before flushing a partial batch |
+| `REDIS_ADDR` | *(empty)* | Enable Redis Streams buffer (falls back to local WAL when unset) |
+| `REDIS_STREAM` | `netpulse:events` | Redis Stream key name |
+| `REDIS_MAXLEN` | `200000` | Approximate max stream entries retained |
+| `POSTGRES_DSN` | *(empty)* | Enable PostgreSQL `CopyFrom` sink (falls back to JSONL when unset) |
+| `DATA_DIR` | `./data` | Directory for standalone WAL and JSONL files |
+| `WAL_SYNC_MODE` | `group` | Local durability mode (`group` 50ms sync or `always` per-batch fsync) |
+| `OTEL_STDOUT` | *(unset)* | Set to `1` to emit OpenTelemetry trace spans to stdout |
+| `RECENT_LIMIT` | `200` | In-memory ring buffer size served by `/api/v1/events/recent` |
+
+**Deployment Options:**
+```bash
+# Local full stack (NetPulse + PostgreSQL 16 + Redis 7 + Prometheus)
+docker compose up --build
+
+# Kubernetes (Deployment, Service & HorizontalPodAutoscaler)
+helm install netpulse ./deploy/helm/netpulse
+
+# AWS ECS Fargate (Terraform plan)
+cd deploy/terraform && terraform init && terraform plan
+```
+
+### 4. Reviewers / Hiring Managers (60-Second Check)
+```bash
+go vet ./...
+go test -v ./...
+go run ./cmd/server &
+go run ./cmd/loadgen -grpc 127.0.0.1:9090 -workers 8 -batches 400 -batch-size 25
+```
+Expected result: `4/4` tests pass, `0` vet warnings, and gRPC ingestion completes with `0` errors.
+
+---
+
 ## Project Layout
 
 ```text
