@@ -4,6 +4,8 @@
 
 # NetPulse — Reliable High-Throughput Event & Telemetry Ingestion
 
+**Collect high-volume system logs and metrics without dropping data during traffic spikes. Fast, self-hosted, built for heavy load.**
+
 > **The Problem It Solves:** When a company's servers hit a sudden traffic spike or outage, logs and performance metrics flood in all at once. Naive monitoring servers either swallow everything into RAM until they crash (losing data silently) or drop requests without warning. **NetPulse protects Site Reliability, Platform, and Backend teams from silent data loss during traffic spikes.**
 
 ---
