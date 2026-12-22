@@ -1,0 +1,37 @@
+name: NetPulse Release Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Cross-compile static Go binaries (Linux, macOS, Windows)
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/netpulse-linux-amd64 ./cmd/server
+          CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/netpulse-macos-arm64 ./cmd/server
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/netpulse-windows-amd64.exe ./cmd/server
+          (cd dist && sha256sum netpulse-* > SHA256SUMS.txt)
+          ls -lh dist
+
+      - name: Upload binaries to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/netpulse-linux-amd64
+            dist/netpulse-macos-arm64
+            dist/netpulse-windows-amd64.exe
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
